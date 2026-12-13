@@ -15,7 +15,7 @@ The rule behind the whole approach: **the app is generated output.** If it gets 
 ## Approach
 
 - [x] **1. Evals first.** Write labelled alerts with the expected triage before writing anything else, split into a build set (dev) and a test set kept unseen until the end (holdout).
-- [x] **2. Playbook.** Write how a good analyst triages: the verdict decision steps, the severity rules, and first steps that follow NIST SP 800-61. The app loads it as the agent's system prompt.
+- [x] **2. Playbook.** Write how a good analyst triages: the verdict decision steps, the severity rules, and first steps that follow NIST SP 800-61 Rev. 3 (CSF 2.0 Respond: analysis, then mitigation). The app loads it as the agent's system prompt.
 - [x] **3. Agent rules.** Write `AGENTS.md`, the rules the coding agent must follow: output contract, stack, security rules (the alert is untrusted, the API key stays server-side, the agent only recommends).
 - [x] **4. One prompt.** Write `prompt.md`, the single prompt that generates the app.
 - [ ] **5. Generate.** In VS Code, open the `Tech Interview/` folder as the workspace, open the Mistral Vibe panel and paste the content of `harness/prompt.md`. Before sending, close the `golden-holdout.jsonl` and `.env` tabs: the extension attaches the active file to the prompt.

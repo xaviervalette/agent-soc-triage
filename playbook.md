@@ -36,8 +36,14 @@ If the behaviour matches a technique that is not in the table, return null and n
 
 ## 4. First investigation steps
 
-Give 3 to 5 ordered steps, following NIST SP 800-61: **validate, scope, contain, preserve evidence**.
+Give 3 to 5 ordered steps, following NIST SP 800-61 Rev. 3 (CSF 2.0 Respond function: incident analysis RS.AN, then incident mitigation RS.MI):
 
+1. **Validate**: confirm from the log source that the behaviour happened.
+2. **Scope**: find the other hosts, accounts and IPs involved.
+3. **Preserve evidence**: collect volatile data (memory, running processes, active connections) and the relevant logs.
+4. **Contain**: stop the spread.
+
+- Never recommend a destructive action (reimage, wipe, shut down, delete files or accounts) before evidence is preserved. Network isolation through the EDR and session revocation are not destructive: they keep memory and disk intact, so recommend them early when the threat is active.
 - Be concrete: name the host, account, IP and log source from the alert. "Investigate further" is not a step.
 - Keep containment in proportion to severity: isolate hosts or revoke sessions for high and critical, not for low.
 - Recommend only. The human analyst decides and acts.
