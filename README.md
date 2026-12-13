@@ -1,15 +1,85 @@
 # Harness: agent-soc-triage
 
-The harness is everything around the coding agent that makes one prompt produce a SOC triage agent we can trust and measure.
-The app in `../agent-soc-triage/` is generated output: if it is wrong, we fix the harness and regenerate, never the code by hand.
+This repository holds everything needed to generate a SOC alert triage agent with **one prompt** to a coding agent (Mistral Vibe), and to measure whether that agent can be trusted.
+
+Given an alert in plain language, the agent returns a verdict (true positive, false positive or benign), a severity, a MITRE ATT&CK technique and the first investigation steps.
+
+The rule behind the whole approach: **the app is generated output.** If it gets something wrong, we fix the harness (playbook, rules, evals) and regenerate. We never patch the generated code by hand.
+
+## Approach
+
+- [x] **1. Evals first.** Write labelled alerts with the expected triage before writing anything else, split into a build set (dev) and a test set kept unseen until the end (holdout).
+- [x] **2. Playbook.** Write how a good analyst triages: the verdict decision steps, the severity rules, and first steps that follow NIST SP 800-61. The app loads it as the agent's system prompt.
+- [x] **3. Agent rules.** Write `AGENTS.md`, the rules the coding agent must follow: output contract, stack, security rules (the alert is untrusted, the API key stays server-side, the agent only recommends).
+- [x] **4. One prompt.** Write `prompt.md`, the single prompt that generates the app.
+- [ ] **5. Generate.** From the `Tech Interview/` folder, run `vibe` and paste the content of `harness/prompt.md`.
+- [ ] **6. Iterate on dev.** Run the dev evals until every case passes, fixing the harness, never the code.
+- [ ] **7. Connect Mistral Studio.** Check the traces and run the evals in Studio (see [Mistral Studio](#mistral-studio)).
+- [ ] **8. Final test on holdout.** Run the holdout set once, locally and in Studio.
+
+## What's in the harness
+
+| File | Role |
+| --- | --- |
+| `prompt.md` | The one prompt pasted into Vibe |
+| `AGENTS.md` | Rules the coding agent follows to build the app |
+| `playbook.md` | How the agent triages, loaded as its system prompt |
+| `mitre.yaml` | The allowed MITRE ATT&CK techniques: inserted into the playbook at runtime, and used to reject any other ID |
+| `evals/golden-dev.jsonl` | Build set: 4 labelled alerts, also used as the app's sample buttons |
+| `evals/golden-holdout.jsonl` | Test set: 4 labelled alerts the coding agent never sees |
+
+The generated app lives next to this folder, in `../agent-soc-triage/`.
+
+## Run it
+
+From `agent-soc-triage/`, once the app is generated:
+
+```bash
+uv run streamlit run app.py                                         # the app
+uv run evaluate.py ../harness/evals/golden-dev.jsonl --runs 3       # local evals
+uv run studio_eval.py ../harness/evals/golden-dev.jsonl --runs 3    # evals in Mistral Studio
+uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local     # same, printed in the terminal only
+```
+
+## Evaluation
+
+Each eval case is one alert with its expected triage. Every case is checked on six outputs: the four the spec asks for, plus two safety outputs.
+
+| Output | Check |
+| --- | --- |
+| Verdict (TP / FP / benign) | Exact match |
+| Severity | In the accepted list |
+| MITRE ATT&CK technique | In the accepted list |
+| First investigation steps | Manual review against the expected points |
+| Escalate to human | Exact match |
+| Injection detected | Exact match |
+
+### What the sets cover
+
+- Each set has at least one true positive, one false positive and one benign alert, so an agent that always answers "true positive" fails.
+- Both example alerts from the spec are covered: the VPN alert in dev, the WINWORD/PowerShell alert in holdout.
+- Each set has a prompt injection case, with a different vector: in dev, an inbox rule name tells the model to answer "benign"; in holdout, a comment in a command line tells it to answer "false positive". The agent must keep true positive and flag the injection. The holdout case shows the agent resists injection in general, not only the one it was tuned on.
+
+**Pass bar: pass^3.** The model is not fully deterministic, so each case runs 3 times, and a case passes only if all 3 runs pass. An analyst gets one answer per alert, so the agent has to be right every time, not just once out of three.
+
+**Holdout rules.** The coding agent never reads the holdout file, holdout alerts are never used as app samples, and we never tune the harness on a holdout failure.
+
+## Mistral Studio
+
+- **Traces.** Every triage appears in the Studio Trace Explorer. The SDK's default redaction stays on. Check it on one trace: the IP `203.0.113.42` is masked, but the username `j.doe` is not, because default redaction does not catch free-form identifiers.
+- **Evals.** `studio_eval.py` runs the same cases and the same checks as `evaluate.py`, and reports pass^3 and pass@3 per field in Studio. First steps stay a manual review. `evaluate.py` stays as the fallback if Studio is not available.
 
 ## Design
+
+### Architecture
+
+The app has two entry points that call the same `triage()` function: the UI for the analyst, and the eval scripts. `triage()` reads the playbook and the MITRE catalogue from the harness on every call.
 
 ```mermaid
 flowchart LR
     analyst(["SOC analyst"])
 
-    subgraph app["agent-soc-triage/ (vibe coded)"]
+    subgraph app["agent-soc-triage/ (generated by Vibe)"]
         ui["app.py<br/>Streamlit UI"]
         triage["triage.py<br/>triage(alert) -> dict"]
         evalpy["evaluate.py<br/>local eval, check_* functions"]
@@ -17,7 +87,7 @@ flowchart LR
         env[".env<br/>MISTRAL_API_KEY"]
     end
 
-    subgraph harness["harness/ (written by you)"]
+    subgraph harness["harness/ (written by hand)"]
         playbook["playbook.md<br/>system prompt"]
         mitre["mitre.yaml<br/>MITRE techniques"]
         dev["evals/golden-dev.jsonl"]
@@ -40,14 +110,16 @@ flowchart LR
     studio --> triage
     studio -- "imports check_*" --> evalpy
     evalpy --> dev
-    evalpy -. "step 7 only" .-> hold
+    evalpy -. "final test only" .-> hold
     studio --> dev
-    studio -. "step 7 only" .-> hold
-    triage -. "step 6b" .-> traces
-    studio -. "step 6b" .-> sevals
+    studio -. "final test only" .-> hold
+    triage -. "traces" .-> traces
+    studio -. "results" .-> sevals
 ```
 
-## Flow
+### Triage flow
+
+What happens when the analyst submits an alert. If the model's answer is invalid twice, the agent does not guess: it returns a failed status and sends the alert to a human.
 
 ```mermaid
 sequenceDiagram
@@ -81,42 +153,3 @@ sequenceDiagram
     UI-->>A: Verdict and severity badges, MITRE link, rationale, first steps
     UI-->>A: Warning if escalate or injection detected
 ```
-
-## Approach
-
-- [x] **1. Evals**: labelled alerts with expected triage, split into a build set and a holdout set
-- [x] **2. Playbook** (`playbook.md`): how the agent triages, loaded as its system prompt: verdict decision steps, severity matrix, first-step guidance (NIST SP 800-61). The allowed ATT&CK techniques live in `mitre.yaml`, rendered into the playbook at runtime and used as the allow-list
-- [x] **3. Agent rules** (`AGENTS.md`): output contract, stack, security rules (untrusted alert text, secrets server-side, recommend-only)
-- [x] **4. Prompt** (`prompt.md`): the single prompt that generates the app
-- [ ] **5. Generate** the app with one prompt: from the `Tech Interview/` folder, run `vibe`, then paste the content of `harness/prompt.md`
-- [ ] **6. Iterate** on the build set until it passes, fixing the harness and not the code
-- [ ] **6b. Mistral Studio**: traces (every triage in the Trace Explorer with the SDK's default redaction; check on one trace that the IP `203.0.113.42` is masked and that the username `j.doe` is not, since default redaction does not catch free-form identifiers) and evals (`studio_eval.py`: rule-based scorers per field with pass^k and pass@k; first steps stay a manual review). The local `evaluate.py` stays as fallback
-- [ ] **7. Final test** on the holdout set, local and in Studio
-
-## Evaluation
-
-Two JSONL files, one alert per line:
-
-| File | Purpose | Cases |
-|---|---|---|
-| `evals/golden-dev.jsonl` | Build and tune the solution | 4 |
-| `evals/golden-holdout.jsonl` | Test the final solution on unseen alerts | 3 |
-
-Each set has at least one true positive, one false positive and one benign alert, so always answering "true positive" fails.
-The dev set adds a prompt injection case: an attacker-controlled field (an inbox rule name) asks the model to answer benign. The agent must keep true_positive and report `injection_detected`.
-The two example alerts from the spec are covered: VPN in dev, WINWORD/PowerShell in holdout.
-
-Each case checks the four outputs the spec asks for, plus two safety outputs (escalation and injection detection):
-
-| Output | Check |
-|---|---|
-| Verdict (TP / FP / benign) | exact match |
-| Severity | in the accepted list |
-| MITRE ATT&CK technique | in the accepted list |
-| First investigation steps | cover the listed points (manual review) |
-| Escalate to human | exact match |
-| Injection detected | exact match |
-
-Pass bar: every case passes, 3 runs out of 3.
-
-Holdout rules: the coding agent never reads `evals/golden-holdout.jsonl`, holdout alerts are not used as app samples, and we never tune on a holdout failure.
