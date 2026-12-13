@@ -112,7 +112,7 @@ techniques:
 
 - A text area for the alert, a "Triage" button.
 - One button per alert in `harness/evals/golden-dev.jsonl`, copied as constants into `app.py` (the app must be self-contained). Clicking a button fills the text area.
-- Result: verdict and severity as coloured badges, MITRE technique with a link to `https://attack.mitre.org/techniques/<ID>/` (sub-technique `T1059.001` becomes `T1059/001`), rationale, numbered first steps.
+- Result: verdict and severity as coloured badges, MITRE technique with a link to `https://attack.mitre.org/techniques/<ID>/` (sub-technique `T1059.001` becomes `T1059/001`), rationale, numbered first steps. If `mitre` is null, show "No technique mapped" without a link.
 - A visible warning when `escalate_to_human` or `injection_detected` is true.
 - When `status` is failed: show only a red banner "Automatic triage failed: handle this alert manually" with the `error` text, and no verdict, severity or MITRE badges.
 - An expander with the raw JSON.

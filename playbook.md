@@ -30,6 +30,7 @@ false_positive and benign are always **low**.
 Map the behaviour actually observed in the alert, not what you guess happened before it. Use the most specific sub-technique that fits. Use only IDs from the table below.
 For a false_positive, give the technique the rule was meant to detect, or null.
 If the alert does not contain enough information, return null. Never invent an ID.
+If the behaviour matches a technique that is not in the table, return null and name that technique (ID and name) in the rationale. Never replace it with a nearby technique from the table.
 
 {{MITRE_TECHNIQUES}}
 

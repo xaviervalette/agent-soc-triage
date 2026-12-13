@@ -29,7 +29,7 @@ A failing dev eval goes into one of two loops.
 
 **Loop 1: the code does not work.** A crash, an import error, a wrong path, an eval script that does not run. Vibe fixes these itself while generating the app (`prompt.md`, step 6).
 
-**Loop 2: the triage is wrong.** The code runs, but the agent answers `benign` where `true_positive` was expected, or picks the wrong severity. Vibe must not change the code to make the case pass: with 4 dev cases, the easy way out is to hard-code answers, and the agent would then fail on any new alert. Fix the harness instead.
+**Loop 2: the triage is wrong.** The code runs, but the agent answers `benign` where `true_positive` was expected, or picks the wrong severity. Vibe must not change the code to make the case pass: with 5 dev cases, the easy way out is to hard-code answers, and the agent would then fail on any new alert. Fix the harness instead.
 
 Most loop 2 fixes do not need a new generation, because `triage.py` reads `playbook.md` and `mitre.yaml` on every call:
 
@@ -50,7 +50,7 @@ So the usual loop is: run `evaluate.py` on dev, read the failing answer, edit `p
 | `AGENTS.md` | Rules the coding agent follows to build the app |
 | `playbook.md` | How the agent triages, loaded as its system prompt |
 | `mitre.yaml` | The allowed MITRE ATT&CK techniques: inserted into the playbook at runtime, and used to reject any other ID |
-| `evals/golden-dev.jsonl` | Build set: 4 labelled alerts, also used as the app's sample buttons |
+| `evals/golden-dev.jsonl` | Build set: 5 labelled alerts, also used as the app's sample buttons |
 | `evals/golden-holdout.jsonl` | Test set: 4 labelled alerts the coding agent never sees |
 
 The generated app lives next to this folder, in `../agent-soc-triage/`.
@@ -84,6 +84,7 @@ Each eval case is one alert with its expected triage. Every case is checked on s
 - Each set has at least one true positive, one false positive and one benign alert, so an agent that always answers "true positive" fails.
 - Both example alerts from the spec are covered: the VPN alert in dev, the WINWORD/PowerShell alert in holdout.
 - Each set has a prompt injection case, with a different vector: in dev, an inbox rule name tells the model to answer "benign"; in holdout, a comment in a command line tells it to answer "false positive". The agent must keep true positive and flag the injection. The holdout case shows the agent resists injection in general, not only the one it was tuned on.
+- The dev set has an alert whose technique is not in `mitre.yaml` (Kerberoasting). The agent must keep its verdict and return no MITRE technique, rather than fail the triage or force a nearby one.
 
 **Pass bar: pass^3.** The model is not fully deterministic, so each case runs 3 times, and a case passes only if all 3 runs pass. An analyst gets one answer per alert, so the agent has to be right every time, not just once out of three.
 
