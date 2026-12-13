@@ -1,0 +1,125 @@
+# Allowed MITRE ATT&CK techniques for the SOC triage agent.
+#
+# Single source of truth: the app renders this list as the table in
+# playbook.md section 3 (system prompt) and uses the same IDs as the
+# allow-list for the model's answer. Edit techniques here, never in playbook.md.
+#
+# To add a technique, append one entry:
+#   - id: T1098              # T + 4 digits, optional . + 3 digits
+#     name: Account Manipulation
+#     tactic: Persistence
+#     signals: new credentials or roles added to an existing account
+# Check the ID on https://attack.mitre.org against the version below, and
+# update mitre_accepted in harness/evals/*.jsonl if it becomes a right answer.
+
+attack_version: Enterprise v20.1
+
+techniques:
+  - id: T1595.002
+    name: Vulnerability Scanning
+    tactic: Reconnaissance
+    signals: external source triggering many distinct exploit signatures against an exposed service, scanner user agent (Acunetix, Nessus, Nikto)
+  - id: T1190
+    name: Exploit Public-Facing Application
+    tactic: Initial Access
+    signals: web server spawning shells, exploit signatures
+  - id: T1566.001
+    name: Spearphishing Attachment
+    tactic: Initial Access
+    signals: malicious attachment delivered by email
+  - id: T1566.002
+    name: Spearphishing Link
+    tactic: Initial Access
+    signals: user clicked a malicious link
+  - id: T1078
+    name: Valid Accounts
+    tactic: Initial Access / Persistence
+    signals: login with real credentials from unusual place or time
+  - id: T1110
+    name: Brute Force
+    tactic: Credential Access
+    signals: repeated failed logins when the pattern (guessing, spraying, stuffing) is unclear
+  - id: T1110.001
+    name: Password Guessing
+    tactic: Credential Access
+    signals: many failed logins on one account
+  - id: T1110.003
+    name: Password Spraying
+    tactic: Credential Access
+    signals: few failed logins across many accounts
+  - id: T1621
+    name: MFA Request Generation
+    tactic: Credential Access
+    signals: repeated MFA push requests
+  - id: T1003.001
+    name: LSASS Memory
+    tactic: Credential Access
+    signals: access to or dump of lsass.exe
+  - id: T1059.001
+    name: PowerShell
+    tactic: Execution
+    signals: encoded or obfuscated PowerShell
+  - id: T1059.003
+    name: Windows Command Shell
+    tactic: Execution
+    signals: suspicious cmd.exe chains
+  - id: T1204.002
+    name: Malicious File
+    tactic: Execution
+    signals: user opened a file that ran code
+  - id: T1569.002
+    name: Service Execution
+    tactic: Execution
+    signals: remote service creation (PsExec)
+  - id: T1053.005
+    name: Scheduled Task
+    tactic: Persistence
+    signals: new scheduled task running a script or binary
+  - id: T1547.001
+    name: Registry Run Keys / Startup Folder
+    tactic: Persistence
+    signals: new Run / RunOnce entry
+  - id: T1027.010
+    name: Command Obfuscation
+    tactic: Stealth
+    signals: encoded, concatenated or escaped command lines
+  - id: T1564.008
+    name: Email Hiding Rules
+    tactic: Stealth
+    signals: inbox rule that hides or deletes mail
+  - id: T1685
+    name: Disable or Modify Tools
+    tactic: Defense Impairment
+    signals: EDR or antivirus stopped or uninstalled, exclusions added, tamper protection alert
+  - id: T1046
+    name: Network Service Discovery
+    tactic: Discovery
+    signals: port scanning across many hosts
+  - id: T1021.001
+    name: Remote Desktop Protocol
+    tactic: Lateral Movement
+    signals: unusual RDP between internal hosts
+  - id: T1021.002
+    name: SMB / Windows Admin Shares
+    tactic: Lateral Movement
+    signals: ADMIN$ / C$ access, remote file copy
+  - id: T1114.003
+    name: Email Forwarding Rule
+    tactic: Collection
+    signals: rule forwarding mail to an external address
+  - id: T1071.001
+    name: Web Protocols
+    tactic: Command and Control
+    signals: beaconing over HTTP(S)
+  - id: T1048
+    name: Exfiltration Over Alternative Protocol
+    tactic: Exfiltration
+    signals: large transfer over unusual protocol
+  - id: T1567.002
+    name: Exfiltration to Cloud Storage
+    tactic: Exfiltration
+    signals: large upload to consumer cloud storage
+  - id: T1486
+    name: Data Encrypted for Impact
+    tactic: Impact
+    signals: mass file renames or encryption
