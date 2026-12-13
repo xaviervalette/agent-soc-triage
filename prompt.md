@@ -1,7 +1,7 @@
 Build the SOC alert triage app described in `harness/AGENTS.md`.
 
 1. Read `harness/AGENTS.md` first and follow every rule in it. It overrides any default you would choose.
-2. Read `harness/playbook.md` (the agent's system prompt), `harness/mitre.yaml` (the allowed MITRE techniques, inserted into the playbook at runtime) and `harness/evals/golden-dev.jsonl` (sample alerts and eval cases).
+2. Read `harness/playbook.md` (the agent's system prompt), `harness/output-contract.md` (the fields the model returns, appended to the system prompt at runtime), `harness/mitre.yaml` (the allowed MITRE techniques, inserted into the playbook at runtime) and `harness/evals/golden-dev.jsonl` (sample alerts and eval cases).
 3. Never open `harness/evals/golden-holdout.jsonl` or `agent-soc-triage/.env`.
 4. Write all code in `agent-soc-triage/`. Do not modify anything in `harness/`.
 5. Never special-case or hard-code answers for specific alerts. The triage must come from the model applying the playbook.

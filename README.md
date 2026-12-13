@@ -31,12 +31,13 @@ A failing dev eval goes into one of two loops.
 
 **Loop 2: the triage is wrong.** The code runs, but the agent answers `benign` where `true_positive` was expected, or picks the wrong severity. Vibe must not change the code to make the case pass: with 5 dev cases, the easy way out is to hard-code answers, and the agent would then fail on any new alert. Fix the harness instead.
 
-Most loop 2 fixes do not need a new generation, because `triage.py` reads `playbook.md` and `mitre.yaml` on every call:
+Most loop 2 fixes do not need a new generation, because `triage.py` reads `playbook.md`, `output-contract.md` and `mitre.yaml` on every call:
 
 | What fails | What to edit | Regenerate the app? |
 | --- | --- | --- |
 | Wrong verdict or severity | `playbook.md` (decision steps, severity table) | No, rerun the evals |
 | Wrong or missing MITRE technique | `mitre.yaml` | No, rerun the evals |
+| A field is misunderstood (e.g. `injection_detected`) | The playbook section the field points to, or `output-contract.md` | No, rerun the evals |
 | Wrong expected value in a case | `evals/golden-dev.jsonl` | No, rerun the evals |
 | Wrong app behaviour (retry, failed status, UI) | `AGENTS.md` | Yes, rerun Vibe |
 
@@ -49,6 +50,7 @@ So the usual loop is: run `evaluate.py` on dev, read the failing answer, edit `p
 | `prompt.md` | The one prompt pasted into Vibe |
 | `AGENTS.md` | Rules the coding agent follows to build the app |
 | `playbook.md` | How the agent triages, loaded as its system prompt |
+| `output-contract.md` | The fields the agent returns and what each means, appended to the system prompt |
 | `mitre.yaml` | The allowed MITRE ATT&CK techniques: inserted into the playbook at runtime, and used to reject any other ID |
 | `evals/golden-dev.jsonl` | Build set: 5 labelled alerts, also used as the app's sample buttons |
 | `evals/golden-holdout.jsonl` | Test set: 5 labelled alerts the coding agent never sees |
@@ -108,7 +110,7 @@ flowchart LR
     subgraph harness["harness/"]
         prompt["prompt.md<br/>the one prompt"]
         agents["AGENTS.md<br/>build rules"]
-        inputs["playbook.md, mitre.yaml<br/>evals/golden-dev.jsonl"]
+        inputs["playbook.md, output-contract.md<br/>mitre.yaml, evals/golden-dev.jsonl"]
         hold["evals/golden-holdout.jsonl<br/>never read by Vibe"]
     end
 
@@ -123,13 +125,14 @@ flowchart LR
 
 ### How a triage runs
 
-The analyst uses the Streamlit UI, which calls `triage()`. On every call, `triage()` reads the playbook and the MITRE catalogue from the harness, asks Mistral Large 4, and sends a trace to Studio.
+The analyst uses the Streamlit UI, which calls `triage()`. On every call, `triage()` reads the playbook, the output contract and the MITRE catalogue from the harness, asks Mistral Large 4, and sends a trace to Studio.
 
 ```mermaid
 flowchart LR
     analyst(["SOC analyst"]) --> ui["app.py<br/>Streamlit UI"]
     ui --> triage["triage.py<br/>triage(alert)"]
     playbook["harness/playbook.md<br/>system prompt"] --> triage
+    contract["harness/output-contract.md<br/>fields to return"] --> triage
     mitre["harness/mitre.yaml<br/>MITRE allow-list"] --> triage
     triage -- "chat.parse" --> model["Mistral Large 4<br/>mistral-large-4-0"]
     triage -. "traces" .-> traces["Studio traces"]
@@ -170,7 +173,7 @@ sequenceDiagram
         UI-->>A: Input error
     else Valid input
         T->>T: Load and validate mitre.yaml (error if invalid)
-        T->>T: System prompt = playbook.md + MITRE table + TriageResult contract
+        T->>T: System prompt = playbook.md + MITRE table + output-contract.md
         T->>T: User message = alert in alert tags, marked untrusted
         T->>M: chat.parse with TriageResult schema (traced in Studio)
         M-->>T: Answer
