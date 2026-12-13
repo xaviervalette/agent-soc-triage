@@ -1,5 +1,11 @@
 # Harness: agent-soc-triage
 
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![uv](https://img.shields.io/badge/deps-uv-DE5FE9)
+![Model](https://img.shields.io/badge/model-mistral--large--4--0-FA520F)
+![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-Enterprise%20v20.1-C0392B)
+![Harness version](https://img.shields.io/badge/harness-v0.1.0-blue)
+
 This repository holds everything needed to generate a SOC alert triage agent with **one prompt** to a coding agent (Mistral Vibe), and to measure whether that agent can be trusted.
 
 Given an alert in plain language, the agent returns a verdict (true positive, false positive or benign), a severity, a MITRE ATT&CK technique and the first investigation steps.
