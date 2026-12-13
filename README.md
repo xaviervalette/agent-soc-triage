@@ -1,12 +1,12 @@
-# Harness: agent-soc-triage
+# agent-soc-triage
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![uv](https://img.shields.io/badge/deps-uv-DE5FE9)
 ![Model](https://img.shields.io/badge/model-mistral--large--4--0-FA520F)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-Enterprise%20v20.1-C0392B)
-![Harness version](https://img.shields.io/badge/harness-v0.1.4-blue)
+![Version](https://img.shields.io/badge/version-v0.1.4-blue)
 
-This repository holds everything needed to generate a SOC alert triage agent with **one prompt** to a coding agent (Mistral Vibe), and to measure whether that agent can be trusted.
+This repository holds a SOC alert triage agent generated with **one prompt** to a coding agent (Mistral Vibe), and the harness that generates it and measures whether it can be trusted. Harness and app live in one repository, so one commit and one tag version both.
 
 Given an alert in plain language, the agent returns a verdict (true positive, false positive or benign), a severity, a MITRE ATT&CK technique and the first investigation steps.
 
@@ -19,15 +19,15 @@ The rule behind the whole approach: **the app is generated output.** If it gets 
 - [x] **3. Agent rules.** Write `AGENTS.md`, the rules the coding agent must follow: output contract, stack, security rules (the alert is untrusted, the API key stays server-side, the agent only recommends).
 - [x] **4. One prompt.** Write `prompt.md`, the single prompt that generates the app.
 - [ ] **5. Generate.** In VS Code, open the `Tech Interview/` folder as the workspace, open the Mistral Vibe panel and paste the content of `harness/prompt.md`. Before sending, close the `golden-holdout.jsonl` and `.env` tabs: the extension attaches the active file to the prompt.
-- [ ] **6. Iterate on dev.** Run the dev evals until every case passes. Code errors are fixed by Vibe, triage errors are fixed in the harness (see [Iterating on dev](#iterating-on-dev)).
+- [ ] **6. Iterate on dev.** Run the dev evals until every case passes. Code errors are fixed by Vibe with `dev_eval.py`, triage errors are fixed in the harness and measured with `studio_eval.py` (see [Iterating on dev](#iterating-on-dev)).
 - [ ] **7. Connect Mistral Studio.** Check the traces and run the evals in Studio (see [Mistral Studio](#mistral-studio)).
-- [ ] **8. Final test on holdout.** Run the holdout set once, locally and in Studio.
+- [ ] **8. Final test on holdout.** Commit, then run the holdout set once with `studio_eval.py`.
 
 ## Iterating on dev
 
 A failing dev eval goes into one of two loops.
 
-**Loop 1: the code does not work.** A crash, an import error, a wrong path, an eval script that does not run. Vibe fixes these itself while generating the app (`prompt.md`, step 6).
+**Loop 1: the code does not work.** A crash, an import error, a wrong path, an eval script that does not run. Vibe finds these with `dev_eval.py` and fixes them itself while generating the app (`prompt.md`, step 6).
 
 **Loop 2: the triage is wrong.** The code runs, but the agent answers `benign` where `true_positive` was expected, or picks the wrong severity. Vibe must not change the code to make the case pass: with 5 dev cases, the easy way out is to hard-code answers, and the agent would then fail on any new alert. Fix the harness instead.
 
@@ -41,21 +41,20 @@ Most loop 2 fixes do not need a new generation, because `triage.py` reads `playb
 | Wrong expected value in a case | `evals/golden-dev.jsonl` | No, rerun the evals |
 | Wrong app behaviour (retry, failed status, UI) | `AGENTS.md` | Yes, rerun Vibe |
 
-So the usual loop is: run `evaluate.py` on dev, read the failing answer, edit `playbook.md` or `mitre.yaml`, run `evaluate.py` again.
+So the usual loop is: run `studio_eval.py` on dev, read the failing answer, edit `playbook.md` or `mitre.yaml`, run `studio_eval.py` again. Every run stays in Studio, tagged with the repository version (`git describe`, with `-dirty` while edits are not committed), so each score is tied to the playbook that produced it. Commit before a run you want to keep as a milestone.
 
-## What's in the harness
+## What's in the repository
 
-| File | Role |
+| Path | Role |
 | --- | --- |
-| `prompt.md` | The one prompt pasted into Vibe |
-| `AGENTS.md` | Rules the coding agent follows to build the app |
-| `playbook.md` | How the agent triages, loaded as its system prompt |
-| `output-contract.md` | The fields the agent returns and what each means, appended to the system prompt |
-| `mitre.yaml` | The allowed MITRE ATT&CK techniques: inserted into the playbook at runtime, and used to reject any other ID |
-| `evals/golden-dev.jsonl` | Build set: 5 labelled alerts, also used as the app's sample buttons |
-| `evals/golden-holdout.jsonl` | Test set: 5 labelled alerts the coding agent never sees |
-
-The generated app lives next to this folder, in `../agent-soc-triage/`.
+| `harness/prompt.md` | The one prompt pasted into Vibe |
+| `harness/AGENTS.md` | Rules the coding agent follows to build the app |
+| `harness/playbook.md` | How the agent triages, loaded as its system prompt |
+| `harness/output-contract.md` | The fields the agent returns and what each means, appended to the system prompt |
+| `harness/mitre.yaml` | The allowed MITRE ATT&CK techniques: inserted into the playbook at runtime, and used to reject any other ID |
+| `harness/evals/golden-dev.jsonl` | Build set: 5 labelled alerts, also used as the app's sample buttons |
+| `harness/evals/golden-holdout.jsonl` | Test set: 5 labelled alerts the coding agent never sees |
+| `agent-soc-triage/` | The app generated by Vibe: `app.py`, `triage.py`, `dev_eval.py`, `studio_eval.py` |
 
 ## Run it
 
@@ -63,9 +62,9 @@ From `agent-soc-triage/`, once the app is generated. The Mistral key stays in 1P
 
 ```bash
 op run --env-file=.env -- uv run streamlit run app.py                                       # the app
-op run --env-file=.env -- uv run evaluate.py ../harness/evals/golden-dev.jsonl --runs 3     # local evals
-op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --runs 3  # evals in Mistral Studio
+op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --runs 3  # evals, stored in Mistral Studio
 op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local   # same, printed in the terminal only
+op run --env-file=.env -- uv run dev_eval.py ../harness/evals/golden-dev.jsonl --runs 3     # build check used by Vibe, also prints first steps
 ```
 
 ## Evaluation
@@ -95,7 +94,7 @@ Each eval case is one alert with its expected triage. Every case is checked on s
 ## Mistral Studio
 
 - **Traces.** Every triage appears in the Studio Trace Explorer. The SDK's default redaction stays on. Check it on one trace: the IP `203.0.113.42` is masked, but the username `j.doe` is not, because default redaction does not catch free-form identifiers.
-- **Evals.** `studio_eval.py` runs the same cases and the same checks as `evaluate.py`, and reports pass^3 and pass@3 per field in Studio. First steps stay a manual review. `evaluate.py` stays as the fallback if Studio is not available.
+- **Evals.** `studio_eval.py` runs every evaluation after the build and reports pass^3 and pass@3 per field in Studio. Each run is tagged with the repository version and the eval file name. First steps stay a manual review, in the Studio records or with `dev_eval.py`, which also works if Studio is not available.
 
 ## Design
 
@@ -115,7 +114,7 @@ flowchart LR
     end
 
     vibe(["Mistral Vibe<br/>coding agent"])
-    app["agent-soc-triage/<br/>app.py, triage.py<br/>evaluate.py, studio_eval.py"]
+    app["agent-soc-triage/<br/>app.py, triage.py<br/>dev_eval.py, studio_eval.py"]
 
     prompt -- "follows" --> vibe
     agents -- "follows" --> vibe
@@ -140,16 +139,17 @@ flowchart LR
 
 ### How the evals run
 
-Both eval scripts call the same `triage()` and share the same `check_*` functions. `evaluate.py` prints its report in the terminal, `studio_eval.py` sends the results to Studio. The holdout set is used once, for the final test.
+Both eval scripts call the same `triage()` and share the same `check_*` functions. Vibe runs `dev_eval.py` during the build, and the report stays in the terminal. You run `studio_eval.py` after the build, and every run is stored in Studio with the repository version. The holdout set is used once, for the final test.
 
 ```mermaid
 flowchart LR
-    dev["evals/golden-dev.jsonl"] --> evalpy["evaluate.py<br/>terminal report"]
-    dev --> studio["studio_eval.py"]
-    hold["evals/golden-holdout.jsonl"] -. "final test only" .-> evalpy
-    hold -. "final test only" .-> studio
-    studio -- "imports check_*" --> evalpy
-    evalpy --> triage["triage.py<br/>triage(alert)"]
+    vibe(["Mistral Vibe<br/>during the build"]) --> deveval["dev_eval.py<br/>terminal report"]
+    you(["You<br/>after the build"]) --> studio["studio_eval.py<br/>tagged with the version"]
+    dev["harness/evals/golden-dev.jsonl"] --> deveval
+    dev --> studio
+    hold["harness/evals/golden-holdout.jsonl"] -. "final test only" .-> studio
+    studio -- "imports check_*" --> deveval
+    deveval --> triage["triage.py<br/>triage(alert)"]
     studio --> triage
     studio --> sevals["Studio evals"]
 ```

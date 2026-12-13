@@ -18,7 +18,7 @@ Build it in `agent-soc-triage/`. Keep it as simple as possible.
 
 ## Stack
 
-- Python 3.12, one `app.py` (Streamlit), one `triage.py` (agent logic), one `evaluate.py` (local eval), one `studio_eval.py` (Mistral Studio eval)
+- Python 3.12, one `app.py` (Streamlit), one `triage.py` (agent logic), one `dev_eval.py` (build check, run by Vibe), one `studio_eval.py` (evaluations after the build, run by the user)
 - **uv** for the project and dependencies, no `pip`, no `requirements.txt`:
   - create with `uv init --python 3.12` in `agent-soc-triage/`
   - add dependencies with `uv add` only: `mistralai[telemetry]>=2` (the `telemetry` extra is needed for Studio traces), `mistralai-evaluations>=0.11.4`, `streamlit`, `pydantic`, `python-dotenv`, `pyyaml`. Add nothing outside this list
@@ -111,10 +111,12 @@ techniques:
 - When `status` is failed: show only a red banner "Automatic triage failed: handle this alert manually" with the `error` text, and no verdict, severity or MITRE badges.
 - An expander with the raw JSON.
 
-## Eval runner (`evaluate.py`)
+## Dev eval (`dev_eval.py`)
 
-- Usage: `uv run evaluate.py <path-to-jsonl> [--runs 3]`
-- The checks are five functions, `check_verdict`, `check_severity`, `check_mitre`, `check_escalate`, `check_injection`, each taking `(result, expected)` and returning `True`, `False`, or `None` when the field is not checked. Each check returns `False` when `result["status"]` is failed, before anything else: some cases accept a null MITRE, and a failed triage must never pass a field. They are the only copy of the scoring rules: `studio_eval.py` imports them.
+For the build. You (Vibe) run it to check that the app works end to end: it calls the real `triage()` and prints the results in the terminal. It never sends anything to Studio. A code error it reveals is yours to fix; a triage quality failure is reported, never a reason to change the code.
+
+- Usage: `uv run dev_eval.py <path-to-jsonl> [--runs 3]`
+- The checks are five functions, `check_verdict`, `check_severity`, `check_mitre`, `check_escalate`, `check_injection`, each taking `(result, expected)` and returning `True`, `False`, or `None` when the field is not checked. Each check returns `False` when `result["status"]` is failed, before anything else: some cases accept a null MITRE, and a failed triage must never pass a field. They are the only copy of the scoring rules: `studio_eval.py` imports them from `dev_eval.py`.
 - For each case, call `triage()` `runs` times and check:
   - `verdict` equals `expected.verdict` (skip if expected is null)
   - `severity` in `expected.severity_accepted`
@@ -128,23 +130,24 @@ techniques:
 
 ## Studio eval (`studio_eval.py`)
 
-Same cases and same checks as `evaluate.py`, with results sent to Mistral AI Studio. `evaluate.py` stays as the fallback. No LLM judge: `first_steps` are not scored, they are reviewed by hand in `evaluate.py`.
+For every evaluation after the build, run by the user, not by you (Vibe), except the `--local` check under "Done when". Same cases and same checks as `dev_eval.py`, with results sent to Mistral AI Studio. No LLM judge: `first_steps` are not scored, they are reviewed by hand in `dev_eval.py` or in the Studio records.
 
 - Usage: `uv run studio_eval.py <path-to-jsonl> [--runs 3] [--local]`
 - SDK: `mistralai-evaluations`, imports from `mistralai.evaluations` (`Mistral`, `Evaluator`, `Evaluation`, `Project`, `System`, `Statistic`, `Goal`, `Score`). Key from `.env` via `python-dotenv`, as in the app.
 - Dataset: the JSONL lines, passed inline (one record per line, as is).
 - Task: call the real `triage(record["alert"])` (sync: wrap it with `asyncio.to_thread`). Never copy the triage logic.
-- One evaluator per field: `verdict`, `severity`, `mitre`, `escalate`, `injection`. Each wraps the matching `check_*` from `evaluate.py` and returns `Score(value=1.0)` or `Score(value=0.0)`, or `Score(value=None)` when the check returns `None`. Scores must be numbers, never booleans.
+- One evaluator per field: `verdict`, `severity`, `mitre`, `escalate`, `injection`. Each wraps the matching `check_*` from `dev_eval.py` and returns `Score(value=1.0)` or `Score(value=0.0)`, or `Score(value=None)` when the check returns `None`. Scores must be numbers, never booleans.
 - Statistics of each field evaluator, in this order: `Statistic.pass_k(threshold=1.0, goal=Goal.gte(1.0))` (pass^k: the case passes on every run, the project's bar), `Statistic.pass_at(threshold=1.0)` (pass@k: passes at least once), `Statistic.avg()` (chance that one run is right).
 - One extra evaluator `missed_attack`: 1.0 if expected is true_positive and the verdict is not, 0.0 if expected is true_positive and the verdict is too, `None` otherwise. Statistic: `Statistic.sum(goal=Goal.lte(0))`.
 - One extra evaluator `triage_failed`: 1.0 if `status` is failed, else 0.0. Statistic: `Statistic.sum(goal=Goal.lte(0))`.
 - Run: `client.evaluation.run(project=Project(name="agent-soc-triage"), evaluation=Evaluation(name="soc-triage"), system=System(name=<model id>), dataset=<records>, task=..., evaluators=..., num_generations=runs)`. `--local` adds `local=True`: same run, printed in the terminal, nothing sent to Studio.
-- Print each evaluator's statistics, the failing cases (id and field), and `run.run_url` when not local.
+- Version every run: pass `tags=["version:<v>", "dataset:<f>"]` and `metadata={"version": <v>, "dataset": <f>}` to `client.evaluation.run`. `<v>` is the output of `git describe --tags --always --dirty`, run from the repository root (one repository holds the harness and the app, so one version covers both; `-dirty` marks uncommitted changes). `<f>` is the JSONL file name. If git fails, use `unknown`.
+- Print the version, each evaluator's statistics, the failing cases (id and field), and `run.run_url` when not local.
 
 ## Done when
 
 - `uv sync` installs everything from the lockfile
 - `op run --env-file=.env -- uv run streamlit run app.py` works from `agent-soc-triage/`
-- `op run --env-file=.env -- uv run evaluate.py ../harness/evals/golden-dev.jsonl` runs end to end
+- `op run --env-file=.env -- uv run dev_eval.py ../harness/evals/golden-dev.jsonl` runs end to end
 - `op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local` runs end to end
 - 1Password may ask the user to confirm: wait for it. A 401 error means the key was not resolved: report it, do not change the code to work around it
