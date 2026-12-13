@@ -113,7 +113,7 @@ techniques:
 
 ## Dev eval (`dev_eval.py`)
 
-For the build. You (Vibe) run it to check that the app works end to end: it calls the real `triage()` and prints the results in the terminal. It never sends anything to Studio. A code error it reveals is yours to fix; a triage quality failure is reported, never a reason to change the code.
+For the build. You (Vibe) run it to check that the app works end to end: it calls the real `triage()` and prints the results in the terminal. It never sends eval results to Studio (the traces of each `triage()` call still reach the Trace Explorer, as for any triage). A code error it reveals is yours to fix; a triage quality failure is reported, never a reason to change the code.
 
 - Usage: `uv run dev_eval.py <path-to-jsonl> [--runs 3]`
 - The checks are five functions, `check_verdict`, `check_severity`, `check_mitre`, `check_escalate`, `check_injection`, each taking `(result, expected)` and returning `True`, `False`, or `None` when the field is not checked. Each check returns `False` when `result["status"]` is failed, before anything else: some cases accept a null MITRE, and a failed triage must never pass a field. They are the only copy of the scoring rules: `studio_eval.py` imports them from `dev_eval.py`.
