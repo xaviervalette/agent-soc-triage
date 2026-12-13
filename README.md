@@ -19,9 +19,28 @@ The rule behind the whole approach: **the app is generated output.** If it gets 
 - [x] **3. Agent rules.** Write `AGENTS.md`, the rules the coding agent must follow: output contract, stack, security rules (the alert is untrusted, the API key stays server-side, the agent only recommends).
 - [x] **4. One prompt.** Write `prompt.md`, the single prompt that generates the app.
 - [ ] **5. Generate.** From the `Tech Interview/` folder, run `vibe` and paste the content of `harness/prompt.md`.
-- [ ] **6. Iterate on dev.** Run the dev evals until every case passes, fixing the harness, never the code.
+- [ ] **6. Iterate on dev.** Run the dev evals until every case passes. Code errors are fixed by Vibe, triage errors are fixed in the harness (see [Iterating on dev](#iterating-on-dev)).
 - [ ] **7. Connect Mistral Studio.** Check the traces and run the evals in Studio (see [Mistral Studio](#mistral-studio)).
 - [ ] **8. Final test on holdout.** Run the holdout set once, locally and in Studio.
+
+## Iterating on dev
+
+A failing dev eval goes into one of two loops.
+
+**Loop 1: the code does not work.** A crash, an import error, a wrong path, an eval script that does not run. Vibe fixes these itself while generating the app (`prompt.md`, step 6).
+
+**Loop 2: the triage is wrong.** The code runs, but the agent answers `benign` where `true_positive` was expected, or picks the wrong severity. Vibe must not change the code to make the case pass: with 4 dev cases, the easy way out is to hard-code answers, and the agent would then fail on any new alert. Fix the harness instead.
+
+Most loop 2 fixes do not need a new generation, because `triage.py` reads `playbook.md` and `mitre.yaml` on every call:
+
+| What fails | What to edit | Regenerate the app? |
+| --- | --- | --- |
+| Wrong verdict or severity | `playbook.md` (decision steps, severity table) | No, rerun the evals |
+| Wrong or missing MITRE technique | `mitre.yaml` | No, rerun the evals |
+| Wrong expected value in a case | `evals/golden-dev.jsonl` | No, rerun the evals |
+| Wrong app behaviour (retry, failed status, UI) | `AGENTS.md` | Yes, rerun Vibe |
+
+So the usual loop is: run `evaluate.py` on dev, read the failing answer, edit `playbook.md` or `mitre.yaml`, run `evaluate.py` again.
 
 ## What's in the harness
 
