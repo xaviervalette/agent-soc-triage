@@ -4,7 +4,7 @@
 ![uv](https://img.shields.io/badge/deps-uv-DE5FE9)
 ![Model](https://img.shields.io/badge/model-mistral--large--4--0-FA520F)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-Enterprise%20v20.1-C0392B)
-![Harness version](https://img.shields.io/badge/harness-v0.1.2-blue)
+![Harness version](https://img.shields.io/badge/harness-v0.1.3-blue)
 
 This repository holds everything needed to generate a SOC alert triage agent with **one prompt** to a coding agent (Mistral Vibe), and to measure whether that agent can be trusted.
 
