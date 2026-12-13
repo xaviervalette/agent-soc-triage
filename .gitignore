@@ -1,2 +1,12 @@
-.DS_Store
+# Private, never pushed
+context/
+audit/
+
+# Secrets: MISTRAL_API_KEY is a 1Password reference, resolved by op run
 .env
+
+# Python and tooling
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
