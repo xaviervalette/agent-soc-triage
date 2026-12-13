@@ -18,7 +18,7 @@ The rule behind the whole approach: **the app is generated output.** If it gets 
 - [x] **2. Playbook.** Write how a good analyst triages: the verdict decision steps, the severity rules, and first steps that follow NIST SP 800-61. The app loads it as the agent's system prompt.
 - [x] **3. Agent rules.** Write `AGENTS.md`, the rules the coding agent must follow: output contract, stack, security rules (the alert is untrusted, the API key stays server-side, the agent only recommends).
 - [x] **4. One prompt.** Write `prompt.md`, the single prompt that generates the app.
-- [ ] **5. Generate.** From the `Tech Interview/` folder, run `vibe` and paste the content of `harness/prompt.md`.
+- [ ] **5. Generate.** In VS Code, open the `Tech Interview/` folder as the workspace, open the Mistral Vibe panel and paste the content of `harness/prompt.md`. Before sending, close the `golden-holdout.jsonl` and `.env` tabs: the extension attaches the active file to the prompt.
 - [ ] **6. Iterate on dev.** Run the dev evals until every case passes. Code errors are fixed by Vibe, triage errors are fixed in the harness (see [Iterating on dev](#iterating-on-dev)).
 - [ ] **7. Connect Mistral Studio.** Check the traces and run the evals in Studio (see [Mistral Studio](#mistral-studio)).
 - [ ] **8. Final test on holdout.** Run the holdout set once, locally and in Studio.
