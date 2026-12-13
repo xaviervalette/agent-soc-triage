@@ -57,13 +57,13 @@ The generated app lives next to this folder, in `../agent-soc-triage/`.
 
 ## Run it
 
-From `agent-soc-triage/`, once the app is generated:
+From `agent-soc-triage/`, once the app is generated. The Mistral key stays in 1Password: `.env` only holds a reference (`op://...`), which `op run` resolves when the command starts.
 
 ```bash
-uv run streamlit run app.py                                         # the app
-uv run evaluate.py ../harness/evals/golden-dev.jsonl --runs 3       # local evals
-uv run studio_eval.py ../harness/evals/golden-dev.jsonl --runs 3    # evals in Mistral Studio
-uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local     # same, printed in the terminal only
+op run --env-file=.env -- uv run streamlit run app.py                                       # the app
+op run --env-file=.env -- uv run evaluate.py ../harness/evals/golden-dev.jsonl --runs 3     # local evals
+op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --runs 3  # evals in Mistral Studio
+op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local   # same, printed in the terminal only
 ```
 
 ## Evaluation

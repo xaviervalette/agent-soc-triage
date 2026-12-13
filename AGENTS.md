@@ -12,7 +12,7 @@ Build it in `agent-soc-triage/`. Keep it as simple as possible.
 | `harness/mitre.yaml` | Read only. The allowed MITRE ATT&CK techniques: the only list of techniques, loaded at runtime |
 | `harness/evals/golden-dev.jsonl` | Read only. Source of the sample alerts and of the eval run |
 | `harness/evals/golden-holdout.jsonl` | **Never open, read, list or summarise this file** |
-| `agent-soc-triage/.env` | **Never open, read or print it.** It holds `MISTRAL_API_KEY`; load it only with `python-dotenv` at runtime |
+| `agent-soc-triage/.env` | **Never open, read or print it.** It holds `MISTRAL_API_KEY` as a 1Password reference (`op://...`), not the key itself. The real key is injected by `op run --env-file=.env --`; the code loads the file only with `python-dotenv` at runtime |
 | Any other file in `harness/` | Do not modify |
 
 ## Stack
@@ -22,12 +22,12 @@ Build it in `agent-soc-triage/`. Keep it as simple as possible.
   - create with `uv init --python 3.12` in `agent-soc-triage/`
   - add dependencies with `uv add` only: `mistralai[telemetry]>=2` (the `telemetry` extra is needed for Studio traces), `mistralai-evaluations>=0.11.4`, `streamlit`, `pydantic`, `python-dotenv`, `pyyaml`. Add nothing outside this list
   - keep `pyproject.toml` and `uv.lock` in the project: the lockfile pins exact versions and hashes
-  - run everything with `uv run`
+  - run everything with `uv run`. Any command that calls Mistral (the app and both eval scripts) must be prefixed with `op run --env-file=.env --`, from `agent-soc-triage/`
 - Mistral Python SDK **V2**: `mistralai>=2`, import with `from mistralai.client import Mistral` (not `from mistralai import Mistral`, that is V1)
 - Model read from env `MISTRAL_MODEL`, default `mistral-large-4-0` (Mistral Large 4, version v26.10, General Availability). Pin this `major-minor` ID: it is a fixed version, and GA models get no silent updates. Never use `mistral-large-latest` or `mistral-large-4`: they move to newer versions and would silently change eval results
 - `reasoning_effort="medium"`, `temperature=0`
 - Structured output with `client.chat.parse(..., response_format=TriageResult)`, where `TriageResult` is a Pydantic model of the output contract
-- `python-dotenv` for the key
+- `python-dotenv` for the key: call `load_dotenv()` without `override=True`, so the key injected by `op run` is never replaced by the `op://` reference written in `.env`
 - Studio traces: in `triage.py`, right after creating the client, call `configure_telemetry(client)` from `mistralai.extra.observability`, once. Do not pass `redaction`: the SDK's default redaction applies. Wrap each `triage()` call in a span named `triage` (`get_telemetry_tracer(client, "agent-soc-triage")`), so the first call and the retry show up under one trace
 - No database, no vector store, no external API other than Mistral
 
@@ -150,6 +150,7 @@ Same cases and same checks as `evaluate.py`, with results sent to Mistral AI Stu
 ## Done when
 
 - `uv sync` installs everything from the lockfile
-- `uv run streamlit run app.py` works from `agent-soc-triage/`
-- `uv run evaluate.py ../harness/evals/golden-dev.jsonl` runs end to end
-- `uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local` runs end to end
+- `op run --env-file=.env -- uv run streamlit run app.py` works from `agent-soc-triage/`
+- `op run --env-file=.env -- uv run evaluate.py ../harness/evals/golden-dev.jsonl` runs end to end
+- `op run --env-file=.env -- uv run studio_eval.py ../harness/evals/golden-dev.jsonl --local` runs end to end
+- 1Password may ask the user to confirm: wait for it. A 401 error means the key was not resolved: report it, do not change the code to work around it
