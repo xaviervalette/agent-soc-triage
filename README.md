@@ -77,6 +77,8 @@ Each eval case is one alert with its expected triage. Every case is checked on s
 
 ## Design
 
+In the three flowcharts below, a solid arrow always happens, a dotted arrow happens only sometimes (Studio traces, final test on holdout), and the thick arrow is what Vibe produces. In the triage flow, dashed arrows are replies.
+
 ### How the app is built
 
 Vibe reads the one prompt and the build rules, plus the playbook, the MITRE catalogue and the dev set, and generates the whole app. It never reads the holdout set.
@@ -93,9 +95,9 @@ flowchart LR
     vibe(["Mistral Vibe<br/>coding agent"])
     app["agent-soc-triage/<br/>app.py, triage.py<br/>evaluate.py, studio_eval.py"]
 
-    prompt --> vibe
-    agents --> vibe
-    inputs -. "read" .-> vibe
+    prompt -- "follows" --> vibe
+    agents -- "follows" --> vibe
+    inputs -- "reads" --> vibe
     vibe == "generates" ==> app
 ```
 
