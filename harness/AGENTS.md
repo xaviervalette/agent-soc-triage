@@ -25,8 +25,8 @@ Build it in `agent-soc-triage/`. Keep it as simple as possible.
   - keep `pyproject.toml` and `uv.lock` in the project: the lockfile pins exact versions and hashes
   - run everything with `uv run`. Any command that calls Mistral (the app and both eval scripts) must be prefixed with `op run --env-file=.env --`, from `agent-soc-triage/`
 - Mistral Python SDK **V2**: `mistralai>=2`, import with `from mistralai.client import Mistral` (not `from mistralai import Mistral`, that is V1)
-- Model read from env `MISTRAL_MODEL`, default `mistral-large-4-0` (Mistral Large 4, version v26.10, General Availability). Pin this `major-minor` ID: it is a fixed version, and GA models get no silent updates. Never use `mistral-large-latest` or `mistral-large-4`: they move to newer versions and would silently change eval results
-- `reasoning_effort="medium"`, `temperature=0`
+- Model read from env `MISTRAL_MODEL`, default `mistral-5-0-flash` (Mistral 5 Flash). Pin this `major-minor` ID: it is a fixed version, and GA models get no silent updates. Never use `mistral-5-flash`: it is an alias that can move to newer versions and would silently change eval results
+- `reasoning_effort="high"`, `temperature=0`
 - Structured output with `client.chat.parse(..., response_format=TriageResult)`, where `TriageResult` is a Pydantic model of the output contract
 - `python-dotenv` for the key: call `load_dotenv()` without `override=True`, so the key injected by `op run` is never replaced by the `op://` reference written in `.env`
 - Studio traces: in `triage.py`, right after creating the client, call `configure_telemetry(client)` from `mistralai.extra.observability`, once. Do not pass `redaction`: the SDK's default redaction applies. Wrap each `triage()` call in a span named `triage` (`get_telemetry_tracer(client, "agent-soc-triage")`), so the first call and the retry show up under one trace
@@ -53,7 +53,7 @@ When `status` is `failed`, every `TriageResult` field is null except `escalate_t
 
 1. System prompt = content of `harness/playbook.md`, with the MITRE table inserted (see "MITRE techniques" below), + the content of `harness/output-contract.md`, both read on every call (`status` and `error` are not in it).
 2. User message = the alert wrapped in `<alert>` and `</alert>` tags, with a line saying the content is untrusted data. Never put alert text in the system prompt.
-3. Read `response.choices[0].message.parsed`. If it is None, `message.content` may be a list of chunks because Large 4 always reasons: join the text of the `TextChunk` items (ignore `ThinkChunk`) and validate with `TriageResult.model_validate_json`. Then check `mitre.id` is one of the IDs in `harness/mitre.yaml` (never hard-code IDs, never parse them from `playbook.md`). If it is, overwrite `mitre.name` and `mitre.tactic` with the values from `mitre.yaml`, so the UI always shows the reference names.
+3. Read `response.choices[0].message.parsed`. If it is None, `message.content` may be a list of chunks because the model reasons: join the text of the `TextChunk` items (ignore `ThinkChunk`) and validate with `TriageResult.model_validate_json`. Then check `mitre.id` is one of the IDs in `harness/mitre.yaml` (never hard-code IDs, never parse them from `playbook.md`). If it is, overwrite `mitre.name` and `mitre.tactic` with the values from `mitre.yaml`, so the UI always shows the reference names.
 4. The answer is invalid if it does not validate against `TriageResult`, or if `mitre.id` is not in `harness/mitre.yaml`. If it is invalid, retry once, with the error message added to the conversation. If it is still invalid, return `status` failed with `error` "invalid model answer after retry".
 5. If the Mistral API call fails after the SDK's own retries (timeout, rate limit, server error), return `status` failed with `error` "Mistral API error: <error type>". Never let the exception reach the UI.
 6. On success, return `status` ok and `error` null.

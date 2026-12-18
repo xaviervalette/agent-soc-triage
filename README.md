@@ -2,7 +2,7 @@
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![uv](https://img.shields.io/badge/deps-uv-DE5FE9)
-![Model](https://img.shields.io/badge/model-Mistral%20Large%204.0%20(v26.10)-FA520F)
+![Model](https://img.shields.io/badge/model-Mistral%205%20Flash-FA520F)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-Enterprise%20v20.1-C0392B)
 
 This repository holds a SOC alert triage agent generated with **one prompt** to a coding agent (Mistral Vibe), and the harness that generates it and measures whether it can be trusted. Harness and app live in one repository, so one commit and one tag version both.
@@ -123,7 +123,7 @@ flowchart LR
 
 ### How a triage runs
 
-The analyst uses the Streamlit UI, which calls `triage()`. On every call, `triage()` reads the playbook, the output contract and the MITRE catalogue from the harness, asks Mistral Large 4, and sends a trace to Studio.
+The analyst uses the Streamlit UI, which calls `triage()`. On every call, `triage()` reads the playbook, the output contract and the MITRE catalogue from the harness, asks Mistral 5 Flash, and sends a trace to Studio.
 
 ```mermaid
 flowchart LR
@@ -132,7 +132,7 @@ flowchart LR
     playbook["harness/playbook.md<br/>system prompt"] --> triage
     contract["harness/output-contract.md<br/>fields to return"] --> triage
     mitre["harness/mitre.yaml<br/>MITRE allow-list"] --> triage
-    triage -- "chat.parse" --> model["Mistral Large 4<br/>mistral-large-4-0"]
+    triage -- "chat.parse" --> model["Mistral 5 Flash<br/>mistral-5-0-flash"]
     triage -. "traces" .-> traces["Studio traces"]
 ```
 
@@ -162,7 +162,7 @@ sequenceDiagram
     actor A as SOC analyst
     participant UI as app.py (UI)
     participant T as triage.py
-    participant M as Mistral Large 4
+    participant M as Mistral 5 Flash
 
     A->>UI: Paste alert or click a sample
     UI->>T: triage(alert)
