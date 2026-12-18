@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import structlog
@@ -44,7 +45,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 logging.basicConfig(level=logging.ERROR)
 structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.ERROR))
 
+# Evaluators whose score is a pass/fail check (1.0 = pass, 0.0 = fail).
 FIELD_EVALUATORS = {"verdict", "severity", "mitre", "escalate", "injection"}
+# Evaluators where 0.0 is the goal (sum must be <= 0).
+ZERO_GOAL_EVALUATORS = {"missed_attack", "triage_failed"}
+# Measures: never count as a failing case.
+MEASURE_EVALUATORS = {"latency_s", "retried", "prompt_tokens", "completion_tokens", "first_steps"}
 
 
 def git_version() -> str:
@@ -83,6 +89,36 @@ def _score_triage_failed(record, output):
     return Score(value=1.0 if output.get("status") == "failed" else 0.0)
 
 
+def _score_latency(record, output):
+    return Score(value=float(output.get("latency_s", 0.0)))
+
+
+def _score_retried(record, output):
+    return Score(value=1.0 if output.get("attempts", 0) > 1 else 0.0)
+
+
+def _score_prompt_tokens(record, output):
+    usage = output.get("usage") or {}
+    return Score(value=float(usage.get("prompt_tokens", 0)))
+
+
+def _score_completion_tokens(record, output):
+    usage = output.get("usage") or {}
+    return Score(value=float(usage.get("completion_tokens", 0)))
+
+
+def _score_first_steps(record, output):
+    steps = output.get("first_steps")
+    if output.get("status") == "failed" or not steps:
+        given = "(triage failed: no steps)"
+    else:
+        given = "\n".join(f"{i}. {step}" for i, step in enumerate(steps, start=1))
+    cover = record["expected"].get("first_steps_should_cover") or []
+    expected = "\n".join(f"- {point}" for point in cover) if cover else "(none specified)"
+    rationale = f"First steps given:\n{given}\n\nExpected to cover:\n{expected}"
+    return Score(value=None, rationale=rationale)
+
+
 def build_evaluators() -> list[Evaluator]:
     field_statistics = [
         Statistic.pass_k(threshold=1.0, goal=Goal.gte(1.0)),
@@ -105,12 +141,54 @@ def build_evaluators() -> list[Evaluator]:
             scorer=_score_triage_failed,
             statistics=[Statistic.sum(goal=Goal.lte(0))],
         ),
+        Evaluator(
+            name="latency_s",
+            scorer=_score_latency,
+            direction="minimize",
+            statistics=[
+                Statistic.avg(),
+                Statistic.percentile(50),
+                Statistic.percentile(95),
+                Statistic.max(),
+            ],
+        ),
+        Evaluator(
+            name="retried",
+            scorer=_score_retried,
+            direction="minimize",
+            statistics=[Statistic.avg(), Statistic.sum()],
+        ),
+        Evaluator(
+            name="prompt_tokens",
+            scorer=_score_prompt_tokens,
+            direction="minimize",
+            statistics=[Statistic.avg(), Statistic.max(), Statistic.sum()],
+        ),
+        Evaluator(
+            name="completion_tokens",
+            scorer=_score_completion_tokens,
+            direction="minimize",
+            statistics=[
+                Statistic.avg(),
+                Statistic.percentile(95),
+                Statistic.max(),
+                Statistic.sum(),
+            ],
+        ),
+        Evaluator(name="first_steps", scorer=_score_first_steps),
     ]
 
 
 async def task(record):
-    # The real triage, never a copy of its logic.
-    return await asyncio.to_thread(triage, record["alert"])
+    # The real triage, never a copy of its logic. Time only the triage() call:
+    # it is what an analyst waits for one alert, retry included.
+    def run_triage():
+        start = time.perf_counter()
+        result = triage(record["alert"])
+        result["latency_s"] = round(time.perf_counter() - start, 3)
+        return result
+
+    return await asyncio.to_thread(run_triage)
 
 
 def _format_statistics(stats) -> str:
@@ -127,8 +205,11 @@ def _is_failing(evaluator_name: str, score) -> bool:
         return False
     if evaluator_name in FIELD_EVALUATORS:
         return score.value != 1.0
-    # missed_attack / triage_failed: the goal is sum lte(0), so 0.0 is a pass.
-    return score.value != 0.0
+    if evaluator_name in ZERO_GOAL_EVALUATORS:
+        return score.value != 0.0
+    # Measures (latency_s, retried, prompt_tokens, completion_tokens,
+    # first_steps) never count as a failing case.
+    return False
 
 
 def _failing_cases(run) -> list[str]:

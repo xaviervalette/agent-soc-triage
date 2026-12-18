@@ -26,7 +26,7 @@ MITRE_PATH = HARNESS_DIR / "mitre.yaml"
 
 MITRE_PLACEHOLDER = "{{MITRE_TECHNIQUES}}"
 MAX_ALERT_CHARS = 4000
-DEFAULT_MODEL = "mistral-large-4-0"
+DEFAULT_MODEL = "mistral-5-0-flash"
 
 
 # ---------------------------------------------------------------------------
@@ -145,12 +145,27 @@ configure_telemetry(client)
 MODEL = os.environ.get("MISTRAL_MODEL", DEFAULT_MODEL)
 
 
-def _failed(error: str) -> dict:
+def _empty_usage() -> dict:
+    return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+
+def _add_usage(total: dict, response) -> None:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+    total["prompt_tokens"] += getattr(usage, "prompt_tokens", None) or 0
+    total["completion_tokens"] += getattr(usage, "completion_tokens", None) or 0
+    total["total_tokens"] += getattr(usage, "total_tokens", None) or 0
+
+
+def _failed(error: str, attempts: int, usage: dict) -> dict:
     """A failed triage goes to a human: every model field is null except
     escalate_to_human, which is always true."""
     return {
         "status": "failed",
         "error": error,
+        "attempts": attempts,
+        "usage": usage,
         "verdict": None,
         "severity": None,
         "mitre": None,
@@ -168,7 +183,7 @@ def _parse_answer(message) -> tuple[TriageResult | None, str | None]:
         return parsed, None
     content = message.content
     if isinstance(content, list):
-        # Large 4 always reasons: keep the TextChunk items, ignore ThinkChunk.
+        # The model reasons: keep the TextChunk items, ignore ThinkChunk.
         text = "".join(chunk.text for chunk in content if isinstance(chunk, TextChunk))
     elif isinstance(content, str):
         text = content
@@ -181,13 +196,14 @@ def _parse_answer(message) -> tuple[TriageResult | None, str | None]:
         return None, f"answer does not satisfy the output contract: {errors}"
 
 
-def _attempt(messages: list[dict], catalog: MitreCatalog) -> tuple[TriageResult | None, str | None]:
+def _attempt(messages: list[dict], catalog: MitreCatalog, usage: dict) -> tuple[TriageResult | None, str | None]:
     response = client.chat.parse(
         model=MODEL,
         messages=messages,
         response_format=TriageResult,
         reasoning_effort="high",
     )
+    _add_usage(usage, response)
     parsed, error = _parse_answer(response.choices[0].message)
     if error is not None:
         return None, error
@@ -216,8 +232,11 @@ def _triage(alert: str) -> dict:
             ),
         },
     ]
+    attempts = 0
+    usage = _empty_usage()
     try:
-        parsed, error = _attempt(messages, catalog)
+        attempts += 1
+        parsed, error = _attempt(messages, catalog, usage)
         if error is not None:
             messages.append(
                 {
@@ -229,21 +248,25 @@ def _triage(alert: str) -> dict:
                     ),
                 }
             )
-            parsed, error = _attempt(messages, catalog)
+            attempts += 1
+            parsed, error = _attempt(messages, catalog, usage)
         if error is not None or parsed is None:
-            return _failed("invalid model answer after retry")
+            return _failed("invalid model answer after retry", attempts, usage)
     except Exception as exc:
         # The SDK's own retries are exhausted (timeout, rate limit, server error).
-        return _failed(f"Mistral API error: {type(exc).__name__}")
+        return _failed(f"Mistral API error: {type(exc).__name__}", attempts, usage)
     result = parsed.model_dump()
     result["status"] = "ok"
     result["error"] = None
+    result["attempts"] = attempts
+    result["usage"] = usage
     return result
 
 
 def triage(alert: str) -> dict:
-    """Triage one alert. Returns the TriageResult fields plus `status` and
-    `error`, which are set by this code, never by the model."""
+    """Triage one alert. Returns the TriageResult fields plus `status`,
+    `error`, `attempts` and `usage`, which are set by this code, never by
+    the model."""
     if not isinstance(alert, str) or not alert.strip():
         raise ValueError("alert is empty: rejected")
     if len(alert) > MAX_ALERT_CHARS:

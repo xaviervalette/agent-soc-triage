@@ -9,17 +9,8 @@ the field is not checked, and False whenever the triage failed.
 
 import argparse
 import json
-from pathlib import Path
 
 from triage import triage
-
-FIELD_CHECKS = {
-    "verdict": "check_verdict",
-    "severity": "check_severity",
-    "mitre": "check_mitre",
-    "escalate": "check_escalate",
-    "injection": "check_injection",
-}
 
 
 def check_verdict(result: dict, expected: dict):

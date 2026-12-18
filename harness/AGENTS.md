@@ -40,12 +40,14 @@ The fields the model returns, and what each one means, are defined in `harness/o
 - The Pydantic model `TriageResult` holds only the structure: the same field names, types and allowed values as the file. It is strict: every field is required and none is nullable, except `mitre` (a `MitreMapping` with `id`, `name`, `tactic`). `first_steps` has 3 to 5 items.
 - If the file is missing, raise an error that names it, like a missing playbook.
 
-`triage()` returns the fields of `TriageResult` plus two fields set by the code, never by the model (they are not in `TriageResult` and not in the system prompt):
+`triage()` returns the fields of `TriageResult` plus four fields set by the code, never by the model (they are not in `TriageResult` and not in the system prompt):
 
 | Field | Type | Values |
 |---|---|---|
 | `status` | string | `ok` or `failed` |
 | `error` | string or null | null when `ok`; a short reason when `failed`, without the alert text |
+| `attempts` | integer | the number of `chat.parse` calls made: 1, or 2 after a retry (0 only if the first call never ran). Set on `ok` and on `failed` |
+| `usage` | object | `prompt_tokens`, `completion_tokens`, `total_tokens`, each summed over all the calls (a retry costs tokens too), read from `response.usage`; a missing value counts as 0. Set on `ok` and on `failed` |
 
 When `status` is `failed`, every `TriageResult` field is null except `escalate_to_human`, which is always true: a failed triage goes to a human. Never fill a failed result with a made-up verdict or severity.
 
@@ -130,16 +132,21 @@ For the build. You (Vibe) run it to check that the app works end to end: it call
 
 ## Studio eval (`studio_eval.py`)
 
-For every evaluation after the build, run by the user, not by you (Vibe), except the `--local` check under "Done when". Same cases and same checks as `dev_eval.py`, with results sent to Mistral AI Studio. No LLM judge: `first_steps` are not scored, they are reviewed by hand in `dev_eval.py` or in the Studio records.
+For every evaluation after the build, run by the user, not by you (Vibe), except the `--local` check under "Done when". Same cases and same checks as `dev_eval.py`, with results sent to Mistral AI Studio. No LLM judge: `first_steps` are not scored, they are reviewed by hand in `dev_eval.py` or in the Studio records (the `first_steps` evaluator below puts them next to the expected points).
 
 - Usage: `uv run studio_eval.py <path-to-jsonl> [--runs 3] [--local]`
 - SDK: `mistralai-evaluations`, imports from `mistralai.evaluations` (`Mistral`, `Evaluator`, `Evaluation`, `Project`, `System`, `Statistic`, `Goal`, `Score`). Key from `.env` via `python-dotenv`, as in the app.
 - Dataset: the JSONL lines, passed inline (one record per line, as is).
-- Task: call the real `triage(record["alert"])` (sync: wrap it with `asyncio.to_thread`). Never copy the triage logic.
+- Task: call the real `triage(record["alert"])` (sync: wrap it with `asyncio.to_thread`). Never copy the triage logic. Time the call inside the thread with `time.perf_counter()`, around `triage()` only, and add the result in seconds (rounded to 3 decimals) to the output as `latency_s`. It is what an analyst waits for one alert, retry included.
 - One evaluator per field: `verdict`, `severity`, `mitre`, `escalate`, `injection`. Each wraps the matching `check_*` from `dev_eval.py` and returns `Score(value=1.0)` or `Score(value=0.0)`, or `Score(value=None)` when the check returns `None`. Scores must be numbers, never booleans.
 - Statistics of each field evaluator, in this order: `Statistic.pass_k(threshold=1.0, goal=Goal.gte(1.0))` (pass^k: the case passes on every run, the project's bar), `Statistic.pass_at(threshold=1.0)` (pass@k: passes at least once), `Statistic.avg()` (chance that one run is right).
 - One extra evaluator `missed_attack`: 1.0 if expected is true_positive and the verdict is not, 0.0 if expected is true_positive and the verdict is too, `None` otherwise. Statistic: `Statistic.sum(goal=Goal.lte(0))`.
 - One extra evaluator `triage_failed`: 1.0 if `status` is failed, else 0.0. Statistic: `Statistic.sum(goal=Goal.lte(0))`.
+- One extra evaluator `latency_s`: the `latency_s` of the output, with `direction="minimize"`. Statistics: `Statistic.avg()`, `Statistic.percentile(50)`, `Statistic.percentile(95)`, `Statistic.max()` (`percentile` takes 0 to 100). No goal: it is a measure, not a pass/fail check, and it never counts as a failing case.
+- One extra evaluator `retried`: 1.0 if `attempts` is over 1, else 0.0, with `direction="minimize"`. Statistics: `Statistic.avg()` (the retry rate), `Statistic.sum()`. A retried triage can still pass every field: this shows the hidden cost in latency and tokens.
+- Two extra evaluators `prompt_tokens` and `completion_tokens`: the matching value of `usage`, as a float, with `direction="minimize"`. Statistics: `prompt_tokens` gets `Statistic.avg()`, `Statistic.max()`, `Statistic.sum()`; `completion_tokens` gets `Statistic.avg()`, `Statistic.percentile(95)`, `Statistic.max()`, `Statistic.sum()`. `completion_tokens` includes the reasoning tokens: the API does not report them apart.
+- One extra evaluator `first_steps`, not scored: `Score(value=None, rationale=...)`, no statistics. The rationale lists the `first_steps` given (numbered, or "(triage failed: no steps)") then `expected.first_steps_should_cover`, so each record in Studio shows both for manual review.
+- `latency_s`, `retried`, `prompt_tokens`, `completion_tokens` and `first_steps` are measures: they have no goal and never count as a failing case.
 - Run: `client.evaluation.run(project=Project(name="agent-soc-triage"), evaluation=Evaluation(name="soc-triage"), system=System(name=<model id>), dataset=<records>, task=..., evaluators=..., num_generations=runs)`. `--local` adds `local=True`: same run, printed in the terminal, nothing sent to Studio.
 - Version every run: pass `tags=["version:<v>", "dataset:<f>"]` and `metadata={"version": <v>, "dataset": <f>}` to `client.evaluation.run`. `<v>` is the output of `git describe --tags --always --dirty`, run from the repository root (one repository holds the harness and the app, so one version covers both; `-dirty` marks uncommitted changes). `<f>` is the JSONL file name. If git fails, use `unknown`.
 - Print the version, each evaluator's statistics, the failing cases (id and field), and `run.run_url` when not local.
