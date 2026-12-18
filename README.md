@@ -17,10 +17,15 @@ The rule behind the whole approach: **the app is generated output.** If it gets 
 - [x] **2. Playbook.** Write how a good analyst triages: the verdict decision steps, the severity rules, and first steps that follow NIST SP 800-61 Rev. 3 (CSF 2.0 Respond: analysis, then mitigation). The app loads it as the agent's system prompt.
 - [x] **3. Agent rules.** Write `AGENTS.md`, the rules the coding agent must follow: output contract, stack, security rules (the alert is untrusted, the API key stays server-side, the agent only recommends).
 - [x] **4. One prompt.** Write `prompt.md`, the single prompt that generates the app.
-- [ ] **5. Generate.** In VS Code, open the `Tech Interview/` folder as the workspace, open the Mistral Vibe panel and paste the content of `harness/prompt.md`. Before sending, close the `golden-holdout.jsonl` and `.env` tabs: the extension attaches the active file to the prompt.
-- [ ] **6. Iterate on dev.** Run the dev evals until every case passes. Code errors are fixed by Vibe with `dev_eval.py`, triage errors are fixed in the harness and measured with `studio_eval.py` (see [Iterating on dev](#iterating-on-dev)).
-- [ ] **7. Connect Mistral Studio.** Check the traces and run the evals in Studio (see [Mistral Studio](#mistral-studio)).
-- [ ] **8. Final test on holdout.** Commit, then run the holdout set once with `studio_eval.py`.
+- [x] **5. Generate.** In VS Code, open the `Tech Interview/` folder as the workspace, open the Mistral Vibe panel and paste the content of `harness/prompt.md`. Before sending, close the `golden-holdout.jsonl` and `.env` tabs: the extension attaches the active file to the prompt. Then start the app from `agent-soc-triage/`:
+
+  ```bash
+  op run --env-file=.env -- uv run streamlit run app.py
+  ```
+
+- [x] **6. Iterate on dev.** Run the dev evals until every case passes. Code errors are fixed by Vibe with `dev_eval.py`, triage errors are fixed in the harness and measured with `studio_eval.py` (see [Iterating on dev](#iterating-on-dev)).
+- [x] **7. Connect Mistral Studio.** Check the traces and run the evals in Studio (see [Mistral Studio](#mistral-studio)).
+- [x] **8. Final test on holdout.** Commit, then run the holdout set once with `studio_eval.py`.
 
 ## Iterating on dev
 
