@@ -26,7 +26,7 @@ Build it in `agent-soc-triage/`. Keep it as simple as possible.
   - run everything with `uv run`. Any command that calls Mistral (the app and both eval scripts) must be prefixed with `op run --env-file=.env --`, from `agent-soc-triage/`
 - Mistral Python SDK **V2**: `mistralai>=2`, import with `from mistralai.client import Mistral` (not `from mistralai import Mistral`, that is V1)
 - Model read from env `MISTRAL_MODEL`, default `mistral-5-0-flash` (Mistral 5 Flash). Pin this `major-minor` ID: it is a fixed version, and GA models get no silent updates. Never use `mistral-5-flash`: it is an alias that can move to newer versions and would silently change eval results
-- `reasoning_effort="high"`, `temperature=0`
+- `reasoning_effort="high"` (Mistral 5 Flash supports `low`, `high`, `max`; `medium` is rejected). No `temperature` parameter: the API controls temperature through `reasoning_effort` for this model and rejects an explicit `temperature` (error 3051), so omit it
 - Structured output with `client.chat.parse(..., response_format=TriageResult)`, where `TriageResult` is a Pydantic model of the output contract
 - `python-dotenv` for the key: call `load_dotenv()` without `override=True`, so the key injected by `op run` is never replaced by the `op://` reference written in `.env`
 - Studio traces: in `triage.py`, right after creating the client, call `configure_telemetry(client)` from `mistralai.extra.observability`, once. Do not pass `redaction`: the SDK's default redaction applies. Wrap each `triage()` call in a span named `triage` (`get_telemetry_tracer(client, "agent-soc-triage")`), so the first call and the retry show up under one trace

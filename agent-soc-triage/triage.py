@@ -186,8 +186,7 @@ def _attempt(messages: list[dict], catalog: MitreCatalog) -> tuple[TriageResult 
         model=MODEL,
         messages=messages,
         response_format=TriageResult,
-        reasoning_effort="medium",
-        temperature=0,
+        reasoning_effort="high",
     )
     parsed, error = _parse_answer(response.choices[0].message)
     if error is not None:
